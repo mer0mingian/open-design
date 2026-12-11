@@ -7,6 +7,7 @@ import {
   openCodeIsV2,
 } from '../opencode-permissions.js';
 import { getRememberedLiveModels } from '../models.js';
+import { execAgentFile } from '../invocation.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '../types.js';
 
 const OPENCODE_VARIANT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
@@ -120,10 +121,16 @@ export const opencodeAgentDef = {
     // to the hardcoded `fallbackModels`, hiding the user's actual catalog.
     // 15s matches the listModels budget the rest of the agent defs use
     // (devin, hermes, kiro, kilo, kimi, trae-cli, vibe, reasonix).
-    listModels: {
-      args: ['models', '--verbose'],
-      parse: parseOpenCodeModels,
-      timeoutMs: 15_000,
+    // OpenCode v2 removed `models --verbose`. The plain list still prints
+    // `provider/model` lines, which the same parser reads.
+    fetchModels: async (resolvedBin, env, agentCliVersion) => {
+      const major = Number(String(agentCliVersion ?? '').match(/(\d+)\.\d+\.\d+/)?.[1] ?? 0);
+      const { stdout } = await execAgentFile(
+        resolvedBin,
+        major >= 2 ? ['models'] : ['models', '--verbose'],
+        { env, timeout: 15_000, maxBuffer: 8 * 1024 * 1024 },
+      );
+      return parseOpenCodeModels(String(stdout));
     },
     fallbackModels: OPENCODE_FALLBACK_MODELS,
     // OpenCode 1.18.x exposes provider/model-specific variants. Detection
@@ -160,13 +167,19 @@ export const opencodeAgentDef = {
         args.push('-s', resumeSessionId);
       }
       if (options.model && options.model !== 'default') {
-        // OpenCode v2 carries the variant in the model id (`model#variant`);
-        // v1 takes a separate `--variant` flag.
+        // A typed `provider/model#variant` is split here. OpenCode v2 carries
+        // the variant in the model id; v1 takes a separate `--variant` flag.
         const isV2 = openCodeIsV2('opencode');
+        const hash = options.model.indexOf('#');
+        const baseModel = hash > 0 ? options.model.slice(0, hash) : options.model;
+        const typedVariant = hash > 0 ? options.model.slice(hash + 1) : null;
+        const reasoning = options.reasoning && options.reasoning !== 'default'
+          ? options.reasoning
+          : typedVariant;
         const variant = isV2
-          ? (options.reasoning && options.reasoning !== 'default' ? options.reasoning : null)
-          : (supportsOpenCodeVariant(options.model, options.reasoning) ? options.reasoning : null);
-        args.push('-m', variant && isV2 ? `${options.model}#${variant}` : options.model);
+          ? reasoning
+          : (supportsOpenCodeVariant(baseModel, reasoning) ? reasoning : null);
+        args.push('-m', isV2 && variant ? `${baseModel}#${variant}` : baseModel);
         if (variant && !isV2) {
           args.push(OPENCODE_MODEL_VARIANT_FLAG, variant);
         }

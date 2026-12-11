@@ -121,6 +121,18 @@ describe('sanitizeCustomModel', () => {
     expect(sanitizeCustomModel('model\nname')).toBeNull();
   });
 
+  it('accepts one model#variant suffix', () => {
+    expect(sanitizeCustomModel('vendor/model#high')).toBe('vendor/model#high');
+    expect(sanitizeCustomModel('vendor/model#deep.think-2')).toBe('vendor/model#deep.think-2');
+  });
+
+  it('rejects a malformed variant suffix', () => {
+    expect(sanitizeCustomModel('vendor/model#')).toBeNull();
+    expect(sanitizeCustomModel('#high')).toBeNull();
+    expect(sanitizeCustomModel('vendor/model#a#b')).toBeNull();
+    expect(sanitizeCustomModel('vendor/model#no space')).toBeNull();
+  });
+
   it('rejects empty / whitespace-only / non-string / oversize input', () => {
     expect(sanitizeCustomModel('')).toBeNull();
     expect(sanitizeCustomModel('   ')).toBeNull();

@@ -294,8 +294,10 @@ authentication, and the boundary between REST and MCP.
   when the help probe advertises it, and `--auto` on v2 (or on any build whose
   help probe advertises it). `--auto` still honours explicit deny rules.
 - Model variants: v1 gets `--variant <id>`; v2 gets the variant inside the model
-  id, `provider/model#variant`.
-- The adapter discovers models with `opencode models`, parses structured JSON
+  id, `provider/model#variant`. A typed `provider/model#variant` in the model
+  field is split by the adapter, and an explicit reasoning pick wins over it.
+- The adapter discovers models with `opencode models --verbose` on v1 and
+  `opencode models` on v2 (v2 removed the verbose flag), parses structured JSON
   events, and captures OpenCode's `sessionID`. Follow-up turns continue the
   native session with `-s <session-id>`.
 - External MCP configuration is supplied per invocation through

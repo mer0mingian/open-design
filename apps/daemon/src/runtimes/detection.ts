@@ -218,10 +218,11 @@ async function fetchModels(
   def: RuntimeAgentDef,
   resolvedBin: string,
   env: NodeJS.ProcessEnv,
+  agentCliVersion?: string | null,
 ): Promise<FetchedRuntimeModels> {
   if (typeof def.fetchModels === 'function') {
     try {
-      const parsed = await def.fetchModels(resolvedBin, env);
+      const parsed = await def.fetchModels(resolvedBin, env, agentCliVersion);
       if (!parsed || parsed.length === 0) {
         return { models: def.fallbackModels, source: 'fallback' };
       }
@@ -734,7 +735,7 @@ async function probe(
     await Promise.all([
       probeCapabilities(def, launch.launchPath, probeEnv),
       probeHiddenCapabilityFlags(def, launch.launchPath, probeEnv),
-      fetchModels(def, launch.launchPath, probeEnv),
+      fetchModels(def, launch.launchPath, probeEnv, outcome.version),
       probeAgentAuthStatus(def, launch.launchPath, probeEnv),
       probeAmrOpenCodeVersion(def, probeEnv),
     ]);

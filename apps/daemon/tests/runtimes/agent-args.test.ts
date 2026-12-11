@@ -84,7 +84,7 @@ test('opencode args pass model-supported variants without changing the default a
   const baseArgs = opencode.buildArgs(prompt, [], [], {});
   assert.equal(opencode.promptViaStdin, true);
   assert.equal(opencode.reasoningOptions, undefined);
-  assert.deepEqual(opencode.listModels?.args, ['models', '--verbose']);
+  assert.equal(typeof opencode.fetchModels, 'function');
   assert.equal(opencode.fallbackModels.find(
     (model) => model.id === 'openai/gpt-5.6-sol',
   )?.reasoningOptions, undefined);
@@ -303,6 +303,56 @@ test('opencode keeps --variant on a v1 CLI when the model advertises it', () => 
   } finally {
     agentCliVersions.delete('opencode');
     rememberLiveModels('opencode', savedModels);
+  }
+});
+
+test('opencode passes a typed model#variant through on v2', () => {
+  agentCliVersions.set('opencode', '2.5.1');
+  try {
+    const args = opencode.buildArgs('prompt', [], [], {
+      model: 'openai/gpt-5.6-sol#high',
+    }, {});
+    assert.deepEqual(args, [
+      'run', '--format', 'json', '--auto', '-m', 'openai/gpt-5.6-sol#high',
+    ]);
+  } finally {
+    agentCliVersions.delete('opencode');
+  }
+});
+
+test('opencode splits a typed model#variant into --variant on v1', () => {
+  agentCliVersions.set('opencode', '1.18.18');
+  const savedModels = getRememberedLiveModels('opencode');
+  rememberLiveModels('opencode', [{
+    id: 'openai/gpt-5.6-sol',
+    label: 'openai/gpt-5.6-sol',
+    reasoningOptions: [{ id: 'high', label: 'high' }],
+  }]);
+  try {
+    const args = opencode.buildArgs('prompt', [], [], {
+      model: 'openai/gpt-5.6-sol#high',
+    }, {});
+    assert.deepEqual(args, [
+      'run', '--format', 'json', '-m', 'openai/gpt-5.6-sol', '--variant', 'high',
+    ]);
+  } finally {
+    agentCliVersions.delete('opencode');
+    rememberLiveModels('opencode', savedModels);
+  }
+});
+
+test('opencode lets an explicit reasoning pick win over the typed variant', () => {
+  agentCliVersions.set('opencode', '2.5.1');
+  try {
+    const args = opencode.buildArgs('prompt', [], [], {
+      model: 'openai/gpt-5.6-sol#low',
+      reasoning: 'high',
+    }, {});
+    assert.deepEqual(args, [
+      'run', '--format', 'json', '--auto', '-m', 'openai/gpt-5.6-sol#high',
+    ]);
+  } finally {
+    agentCliVersions.delete('opencode');
   }
 });
 
