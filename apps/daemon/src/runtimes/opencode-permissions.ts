@@ -1,22 +1,45 @@
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { agentCapabilities } from './capabilities.js';
+import { getAgentCliMajorVersion } from './cli-versions.js';
 import { execAgentFile } from './invocation.js';
 import type { RuntimeAgentDef } from './types.js';
 
 export const OPENCODE_SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions';
+export const OPENCODE_AUTO_APPROVE_FLAG = '--auto';
 export const OPENCODE_WORKSPACE_DIR_FLAG = '--dir';
+export const OPENCODE_MODEL_VARIANT_FLAG = '--variant';
 
 export const OPENCODE_PERMISSION_CAPABILITY = {
   helpArgs: ['run', '--help'],
   capabilityFlags: {
     [OPENCODE_SKIP_PERMISSIONS_FLAG]: 'skipPermissions',
+    [OPENCODE_AUTO_APPROVE_FLAG]: 'autoApprove',
   },
 } satisfies Pick<RuntimeAgentDef, 'helpArgs' | 'capabilityFlags'>;
 
+/**
+ * True only when the detected CLI is OpenCode v2 or later.
+ *
+ * An unknown version stays on the v1-safe path, so a failed probe cannot drop
+ * `--dir` and reintroduce the silent artifact-loss bug.
+ */
+export function openCodeIsV2(agentId: string): boolean {
+  return (getAgentCliMajorVersion(agentId) ?? 0) >= 2;
+}
+
+/**
+ * Add the permission-bypass flag the installed CLI accepts.
+ *
+ * OpenCode v1 has `--dangerously-skip-permissions`; v2 replaced it with
+ * `--auto`.
+ */
 export function appendOpenCodePermissionBypass(args: string[], agentId: string): void {
-  if (agentCapabilities.get(agentId)?.skipPermissions) {
+  const caps = agentCapabilities.get(agentId);
+  if (caps?.skipPermissions) {
     args.push(OPENCODE_SKIP_PERMISSIONS_FLAG);
+  } else if (caps?.autoApprove || openCodeIsV2(agentId)) {
+    args.push(OPENCODE_AUTO_APPROVE_FLAG);
   }
 }
 
@@ -90,9 +113,10 @@ async function nearestGitAncestor(from: string): Promise<string | null> {
 }
 
 /**
- * Pin OpenCode's workspace to the resolved project directory.
+ * Pin OpenCode's workspace to the resolved project directory, when the CLI
+ * supports it.
  *
- * OpenCode does not treat its process cwd as the project: it walks up to the
+ * OpenCode v1 does not treat its process cwd as the project: it walks up to the
  * nearest enclosing git root and adopts THAT as the worktree (verified with
  * `opencode debug scrap`, whose every registered project is a git root). A
  * managed project directory is not a git repository, and a development install
@@ -105,16 +129,17 @@ async function nearestGitAncestor(from: string): Promise<string | null> {
  * `no_artifact`. `permission.external_directory` cannot catch it either — once
  * the repository is the worktree, writing inside it is an in-project write.
  *
- * Sent unconditionally, matching the BYOK OpenCode definition that already
- * carried this workaround. Gating it on the `--help` capability probe would
- * turn a missing flag back into the silent data-loss bug; an OpenCode build
- * without `--dir` should fail loudly at spawn instead.
+ * OpenCode v2 resolves the workspace from the process directory and rejects
+ * `--dir`. The detected major version decides; an unknown version keeps the
+ * v1 flag.
  */
 export function appendOpenCodeWorkspaceDir(
   args: string[],
   cwd: string | null | undefined,
+  agentId = 'opencode',
 ): void {
   if (typeof cwd !== 'string' || cwd.length === 0) return;
+  if (openCodeIsV2(agentId)) return;
   args.push(OPENCODE_WORKSPACE_DIR_FLAG, cwd);
 }
 

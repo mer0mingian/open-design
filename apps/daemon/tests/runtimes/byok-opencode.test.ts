@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { agentCapabilities } from '../../src/runtimes/capabilities.js';
+import { agentCliVersions } from '../../src/runtimes/cli-versions.js';
 import {
   BYOK_OPENCODE_API_KEY_ENV,
   BYOK_OPENCODE_PROVIDER_ID,
@@ -15,6 +16,7 @@ describe('byok-opencode runtime config', () => {
     expect(byokOpenCodeAgentDef.helpArgs).toEqual(['run', '--help']);
     expect(byokOpenCodeAgentDef.capabilityFlags).toEqual({
       '--dangerously-skip-permissions': 'skipPermissions',
+      '--auto': 'autoApprove',
     });
     expect(byokOpenCodeAgentDef.buildArgs('', [], [], {})).toEqual([
       'run',
@@ -34,6 +36,20 @@ describe('byok-opencode runtime config', () => {
       ]);
     } finally {
       agentCapabilities.delete('byok-opencode');
+    }
+  });
+
+  it('omits --dir and uses --auto on OpenCode v2', () => {
+    agentCliVersions.set('byok-opencode', '2.5.1');
+    try {
+      expect(byokOpenCodeAgentDef.buildArgs('', [], [], {}, { cwd: '/projects/p1' })).toEqual([
+        'run',
+        '--format',
+        'json',
+        '--auto',
+      ]);
+    } finally {
+      agentCliVersions.delete('byok-opencode');
     }
   });
 

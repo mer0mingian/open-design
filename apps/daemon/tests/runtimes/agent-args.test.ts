@@ -6,6 +6,7 @@ import {
 import { writeAntigravityModelSelection } from '../../src/runtimes/defs/antigravity.js';
 import { parseOpenCodeModels } from '../../src/runtimes/defs/opencode.js';
 import { agentCapabilities } from '../../src/runtimes/capabilities.js';
+import { agentCliVersions } from '../../src/runtimes/cli-versions.js';
 import {
   getRememberedLiveModels,
   rememberLiveModels,
@@ -238,15 +239,71 @@ test('opencode passes --dangerously-skip-permissions when the help probe finds i
   }
 });
 
-test('opencode pins its workspace to the project cwd', () => {
-  // OpenCode resolves its project by walking up to the nearest enclosing git
+test('opencode pins its workspace to the project cwd on a v1 CLI', () => {
+  // OpenCode v1 resolves its project by walking up to the nearest enclosing git
   // root, not by using its process cwd. A managed project directory is not a
   // repository, so a development install (daemon data dir under the checkout)
   // made OpenCode adopt the whole Open Design repository as the workspace: it
   // wrote the deliverable at the repository root, the project stayed empty, and
   // the Run reported `no_artifact`.
+  agentCliVersions.set('opencode', '1.18.18');
+  try {
+    const args = opencode.buildArgs('design a dashboard', [], [], {}, { cwd: '/projects/p1' });
+    assert.deepEqual(args, ['run', '--format', 'json', '--dir', '/projects/p1']);
+  } finally {
+    agentCliVersions.delete('opencode');
+  }
+});
+
+test('opencode omits --dir on a v2 CLI that resolves the workspace from cwd', () => {
+  agentCliVersions.set('opencode', '2.5.1');
+  try {
+    const args = opencode.buildArgs('design a dashboard', [], [], {}, { cwd: '/projects/p1' });
+    assert.deepEqual(args, ['run', '--format', 'json', '--auto']);
+  } finally {
+    agentCliVersions.delete('opencode');
+  }
+});
+
+test('opencode keeps --dir when the CLI version is unknown', () => {
+  agentCliVersions.delete('opencode');
   const args = opencode.buildArgs('design a dashboard', [], [], {}, { cwd: '/projects/p1' });
   assert.deepEqual(args, ['run', '--format', 'json', '--dir', '/projects/p1']);
+});
+
+test('opencode folds the variant into the model id on a v2 CLI', () => {
+  agentCliVersions.set('opencode', '2.5.1');
+  try {
+    const args = opencode.buildArgs('prompt', [], [], {
+      model: 'openai/gpt-5.6-sol',
+      reasoning: 'high',
+    }, {});
+    assert.deepEqual(args, ['run', '--format', 'json', '--auto', '-m', 'openai/gpt-5.6-sol#high']);
+  } finally {
+    agentCliVersions.delete('opencode');
+  }
+});
+
+test('opencode keeps --variant on a v1 CLI when the model advertises it', () => {
+  agentCliVersions.set('opencode', '1.18.18');
+  const savedModels = getRememberedLiveModels('opencode');
+  rememberLiveModels('opencode', [{
+    id: 'openai/gpt-5.6-sol',
+    label: 'openai/gpt-5.6-sol',
+    reasoningOptions: [{ id: 'high', label: 'high' }],
+  }]);
+  try {
+    const args = opencode.buildArgs('prompt', [], [], {
+      model: 'openai/gpt-5.6-sol',
+      reasoning: 'high',
+    }, {});
+    assert.deepEqual(args, [
+      'run', '--format', 'json', '-m', 'openai/gpt-5.6-sol', '--variant', 'high',
+    ]);
+  } finally {
+    agentCliVersions.delete('opencode');
+    rememberLiveModels('opencode', savedModels);
+  }
 });
 
 test('opencode omits --dir for a run with no project directory', () => {

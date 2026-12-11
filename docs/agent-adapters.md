@@ -286,9 +286,15 @@ authentication, and the boundary between REST and MCP.
 ### 5.6 OpenCode
 
 - OpenCode runs as `opencode run --format json` with the prompt on stdin.
-  Newer builds that advertise `--dangerously-skip-permissions` from
-  `opencode run --help` receive that flag; older builds keep the compatible
-  argv without it.
+- OpenCode v1 receives `--dir <project>` so it does not adopt an enclosing git
+  worktree as its workspace. v2 resolves the workspace from the process
+  directory and rejects `--dir`, so the flag is sent only for v1. The detected
+  major version decides; an unknown version keeps the v1 flag.
+- Permission bypass follows the CLI: `--dangerously-skip-permissions` on v1
+  when the help probe advertises it, and `--auto` on v2 (or on any build whose
+  help probe advertises it). `--auto` still honours explicit deny rules.
+- Model variants: v1 gets `--variant <id>`; v2 gets the variant inside the model
+  id, `provider/model#variant`.
 - The adapter discovers models with `opencode models`, parses structured JSON
   events, and captures OpenCode's `sessionID`. Follow-up turns continue the
   native session with `-s <session-id>`.
@@ -538,9 +544,10 @@ external-directory flags can widen a CLI's reach.
   Qoder and Trae use `--yolo`; Copilot uses `--allow-all-tools`; DeepSeek uses
   `--auto`. Other definitions have their own explicit headless posture (for
   example Amp's `--dangerously-allow-all`).
-- OpenCode receives `--dangerously-skip-permissions` only when its help probe
-  advertises that flag, so older compatible builds are not given an unknown
-  option.
+- OpenCode receives `--dangerously-skip-permissions` on v1 only when its help
+  probe advertises that flag, and `--auto` on v2 (which still honours explicit
+  deny rules), so no build is given a flag its help does not list, except
+  `--auto` on a detected v2.
 - Codex defaults to `workspace-write` with network access on supported macOS
   and Linux hosts. Windows, WSL, or an explicit
   `OD_CODEX_SANDBOX=danger-full-access` operator override uses

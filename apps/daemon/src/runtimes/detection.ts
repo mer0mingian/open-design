@@ -8,6 +8,7 @@ import {
   rememberLiveModels,
 } from './models.js';
 import { applyAgentLaunchEnv, resolveAgentLaunch } from './launch.js';
+import { agentCliVersions, rememberAgentCliVersion } from './cli-versions.js';
 import { spawnEnvForAgent } from './env.js';
 import { probeAgentAuthStatus } from './auth.js';
 import { agentCapabilities } from './capabilities.js';
@@ -74,6 +75,12 @@ const MAX_EXECUTABLE_ATTEMPTS = 8;
 
 function rememberRuntimeVersions(agentId: string, scope: string, versions: DetectedRuntimeVersions): void {
   detectedRuntimeVersions.set(agentId, versions);
+  if (versions.agentCliVersion) {
+    rememberAgentCliVersion(agentId, versions.agentCliVersion);
+  } else {
+    // A probe that found no version must not keep an older major alive.
+    agentCliVersions.delete(agentId);
+  }
   detectedRuntimeVersionScopes.set(agentId, scope);
   if (versions.agentCliVersion) missingRuntimeVersionRetryAt.delete(agentId);
   else missingRuntimeVersionRetryAt.set(agentId, Date.now() + MISSING_RUNTIME_VERSION_TTL_MS);
@@ -112,6 +119,9 @@ export async function ensureDetectedRuntimeVersions(
     && detectedRuntimeVersionScopes.get(agentId) === context.scope
     && (remembered.agentCliVersion || Date.now() < (missingRuntimeVersionRetryAt.get(agentId) ?? 0))
   ) {
+    // Keep the flat version cache in step with the scoped answer.
+    if (remembered.agentCliVersion) rememberAgentCliVersion(agentId, remembered.agentCliVersion);
+    else agentCliVersions.delete(agentId);
     return remembered;
   }
   const probeKey = `${agentId}:${context.scope}`;
@@ -566,6 +576,7 @@ async function probe(
   configuredEnv: Record<string, string> = {},
 ): Promise<DetectedAgent> {
   detectedRuntimeVersions.delete(def.id);
+  agentCliVersions.delete(def.id);
   missingRuntimeVersionRetryAt.delete(def.id);
   // Forget what a previous pass proved unusable before re-probing: a rescan
   // after the user repairs or reinstalls a CLI must not keep skipping it.

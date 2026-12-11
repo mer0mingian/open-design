@@ -3912,6 +3912,13 @@ if (args[0] === 'models') {
   console.log('github-copilot/gpt-4o');
   process.exit(0);
 }
+if (args[0] === 'run' && args.includes('--help')) {
+  console.error('Usage: opencode run [options]');
+  console.error('  --dir <dir>');
+  console.error('  --pure');
+  console.error('  --title <title>');
+  process.exit(0);
+}
 fs.writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args));
 let stdin = '';
 process.stdin.setEncoding('utf8');

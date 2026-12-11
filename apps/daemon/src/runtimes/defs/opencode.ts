@@ -1,8 +1,10 @@
 import { DEFAULT_MODEL_OPTION } from './shared.js';
 import {
+  OPENCODE_MODEL_VARIANT_FLAG,
   OPENCODE_PERMISSION_CAPABILITY,
   appendOpenCodePermissionBypass,
   appendOpenCodeWorkspaceDir,
+  openCodeIsV2,
 } from '../opencode-permissions.js';
 import { getRememberedLiveModels } from '../models.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '../types.js';
@@ -158,10 +160,16 @@ export const opencodeAgentDef = {
         args.push('-s', resumeSessionId);
       }
       if (options.model && options.model !== 'default') {
-        args.push('-m', options.model);
-      }
-      if (supportsOpenCodeVariant(options.model, options.reasoning)) {
-        args.push('--variant', options.reasoning);
+        // OpenCode v2 carries the variant in the model id (`model#variant`);
+        // v1 takes a separate `--variant` flag.
+        const isV2 = openCodeIsV2('opencode');
+        const variant = isV2
+          ? (options.reasoning && options.reasoning !== 'default' ? options.reasoning : null)
+          : (supportsOpenCodeVariant(options.model, options.reasoning) ? options.reasoning : null);
+        args.push('-m', variant && isV2 ? `${options.model}#${variant}` : options.model);
+        if (variant && !isV2) {
+          args.push(OPENCODE_MODEL_VARIANT_FLAG, variant);
+        }
       }
       return args;
     },

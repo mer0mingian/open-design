@@ -21,6 +21,9 @@ import { promises as dnsPromises, lookup as dnsLookupCb } from 'node:dns';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ensureDetectedRuntimeCapabilities, ensureDetectedRuntimeVersions } from './runtimes/detection.js';
+import { agentCliVersions } from './runtimes/cli-versions.js';
+import { openCodeIsV2 } from './runtimes/opencode-permissions.js';
 import { Agent, EnvHttpProxyAgent, Socks5ProxyAgent } from 'undici';
 import type { Dispatcher, Pool } from 'undici';
 import {
@@ -2580,7 +2583,19 @@ async function testAgentConnectionInternal(
       if (input.agentId === 'opencode') await prepareOpenCodeConnectionTestCwd(tempDir);
     }
     let args: string[];
+    // Connection tests read the same capability and version caches as chat
+    // runs, but nothing in this path warms them after a daemon restart. A
+    // one-off override binary may answer differently, so restore the entry.
+    const previousCliVersion = agentCliVersions.get(input.agentId);
     try {
+      if (input.agentId === 'opencode' || input.agentId === 'byok-opencode' || input.agentId === 'mimo') {
+        try {
+          await ensureDetectedRuntimeVersions(input.agentId, configuredAgentEnv);
+          await ensureDetectedRuntimeCapabilities(input.agentId, configuredAgentEnv);
+        } catch {
+          // Keep the v1-safe defaults; the bounded probes report their own failures.
+        }
+      }
       promptFile = await preparePromptFileForAgent(def, SMOKE_PROMPT, 'connection-test');
       args = def.buildArgs(
         SMOKE_PROMPT,
@@ -2609,8 +2624,10 @@ async function testAgentConnectionInternal(
       // Connection tests should validate the adapter's core CLI path, not
       // fail on unrelated user-installed OpenCode plugins. `opencode run
       // --pure` keeps the smoke test isolated while regular chat runs retain
-      // the user's full plugin environment.
-      if ((input.agentId === 'opencode' || input.agentId === 'mimo') && !args.includes('--pure')) {
+      // the user's full plugin environment. OpenCode v2 removed `--pure`.
+      const wantsPure = input.agentId === 'opencode' || input.agentId === 'mimo';
+      const pureUnsupported = input.agentId === 'opencode' && openCodeIsV2('opencode');
+      if (wantsPure && !pureUnsupported && !args.includes('--pure')) {
         args.push('--pure');
       }
       if ((input.agentId === 'opencode' || input.agentId === 'mimo') && !args.includes('--title')) {
@@ -2631,6 +2648,9 @@ async function testAgentConnectionInternal(
         detail: redactSecrets(detail),
         diagnostics: buildDiagnostics(),
       };
+    } finally {
+      if (previousCliVersion === undefined) agentCliVersions.delete(input.agentId);
+      else agentCliVersions.set(input.agentId, previousCliVersion);
     }
     const stdinMode =
       def.promptViaStdin || def.streamFormat === 'acp-json-rpc' || def.streamFormat === 'dsh-profile-jsonl'
