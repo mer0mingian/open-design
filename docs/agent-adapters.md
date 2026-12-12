@@ -291,8 +291,9 @@ authentication, and the boundary between REST and MCP.
   directory and rejects `--dir`, so the flag is sent only for v1. The detected
   major version decides; an unknown version keeps the v1 flag.
 - Permission bypass follows the CLI: `--dangerously-skip-permissions` on v1
-  when the help probe advertises it, and `--auto` on v2 (or on any build whose
-  help probe advertises it). `--auto` still honours explicit deny rules.
+  when the help probe advertises it, and `--auto` on a detected v2. `--auto`
+  still honours explicit deny rules (from the v2 help text; not exercised by a
+  test).
 - Model variants: v1 gets `--variant <id>` when the model catalog advertises it;
   v2 gets the variant inside the model id, `provider/model#variant`. A typed
   `provider/model#variant` in the model field is split by the adapter, and an
