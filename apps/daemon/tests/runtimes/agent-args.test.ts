@@ -356,6 +356,28 @@ test('opencode lets an explicit reasoning pick win over the typed variant', () =
   }
 });
 
+test('opencode lists models with the flag its CLI version supports', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'od-oc-models-'));
+  try {
+    const bin = join(dir, 'opencode');
+    writeFileSync(
+      bin,
+      '#!/bin/sh\nif [ "$2" = "--verbose" ]; then\n  printf \'openai/gpt-5.6-sol\\n\'\n  exit 0\nfi\nif [ "$1" = "models" ]; then\n  printf \'opencode-go/\\nopencode-go/subq-savant-1.4-free#high\\n\'\n  exit 0\nfi\nexit 1\n',
+    );
+    chmodSync(bin, 0o755);
+
+    const v2 = await opencode.fetchModels!(bin, {}, '2.5.1');
+    assert.deepEqual(v2?.map((model) => model.id), [
+      'default',
+      'opencode-go/subq-savant-1.4-free#high',
+    ]);
+    const v1 = await opencode.fetchModels!(bin, {}, '1.18.18');
+    assert.deepEqual(v1?.map((model) => model.id), ['default', 'openai/gpt-5.6-sol']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('opencode omits --dir for a run with no project directory', () => {
   const args = opencode.buildArgs('design a dashboard', [], [], {}, {});
   assert.equal(args.includes('--dir'), false);

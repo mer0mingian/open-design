@@ -77,7 +77,9 @@ export function buildOpenCodeByokProviderConfig(
         name: 'OpenDesign BYOK',
         ...providerEntry,
         models: {
-          [rawModel]: {
+          // OpenCode v2 parses `#variant` off the model name, so the provider
+          // catalog declares the base model only.
+          [rawModel.split('#')[0] ?? rawModel]: {
             name: rawModel,
             // BYOK capability is unknown, not text-only. Allow OpenCode to
             // forward images (including later Read tool results) and let the

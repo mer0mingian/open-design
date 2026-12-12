@@ -7,11 +7,12 @@ import {
   openCodeIsV2,
 } from '../opencode-permissions.js';
 import { getRememberedLiveModels } from '../models.js';
+import { majorFromVersionString } from '../cli-versions.js';
 import { execAgentFile } from '../invocation.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '../types.js';
 
 const OPENCODE_VARIANT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
-const OPENCODE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._/:@-]*$/u;
+const OPENCODE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._/:@-]*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/u;
 
 function reasoningOptions(ids: readonly string[]): RuntimeModelOption[] {
   return [
@@ -124,10 +125,10 @@ export const opencodeAgentDef = {
     // OpenCode v2 removed `models --verbose`. The plain list still prints
     // `provider/model` lines, which the same parser reads.
     fetchModels: async (resolvedBin, env, agentCliVersion) => {
-      const major = Number(String(agentCliVersion ?? '').match(/(\d+)\.\d+\.\d+/)?.[1] ?? 0);
+      const major = majorFromVersionString(agentCliVersion);
       const { stdout } = await execAgentFile(
         resolvedBin,
-        major >= 2 ? ['models'] : ['models', '--verbose'],
+        major !== null && major >= 2 ? ['models'] : ['models', '--verbose'],
         { env, timeout: 15_000, maxBuffer: 8 * 1024 * 1024 },
       );
       return parseOpenCodeModels(String(stdout));
@@ -166,21 +167,20 @@ export const opencodeAgentDef = {
       if (resumeSessionId) {
         args.push('-s', resumeSessionId);
       }
-      if (options.model && options.model !== 'default') {
+      const hash = typeof options.model === 'string' ? options.model.indexOf('#') : -1;
+      const baseModel = hash > 0 ? options.model!.slice(0, hash) : options.model;
+      if (baseModel && baseModel !== 'default') {
         // A typed `provider/model#variant` is split here. OpenCode v2 carries
         // the variant in the model id; v1 takes a separate `--variant` flag.
         const isV2 = openCodeIsV2('opencode');
-        const hash = options.model.indexOf('#');
-        const baseModel = hash > 0 ? options.model.slice(0, hash) : options.model;
-        const typedVariant = hash > 0 ? options.model.slice(hash + 1) : null;
-        const reasoning = options.reasoning && options.reasoning !== 'default'
+        const typedVariant = hash > 0 ? options.model!.slice(hash + 1) : null;
+        const rawVariant = options.reasoning && options.reasoning !== 'default'
           ? options.reasoning
           : typedVariant;
-        const variant = isV2
-          ? reasoning
-          : (supportsOpenCodeVariant(baseModel, reasoning) ? reasoning : null);
+        const variant = rawVariant && OPENCODE_VARIANT_ID.test(rawVariant) ? rawVariant : null;
+        const supported = isV2 || supportsOpenCodeVariant(baseModel, variant);
         args.push('-m', isV2 && variant ? `${baseModel}#${variant}` : baseModel);
-        if (variant && !isV2) {
+        if (variant && supported && !isV2) {
           args.push(OPENCODE_MODEL_VARIANT_FLAG, variant);
         }
       }

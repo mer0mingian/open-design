@@ -176,7 +176,11 @@ export function isKnownReasoningEffort(
   scope?: string | null,
 ): boolean {
   if (!reasoningEffort) return false;
-  const modelOptions = findKnownModel(def, modelId, scope)?.reasoningOptions;
+  // A typed `provider/model#variant` carries the variant in the id; the
+  // effort is still validated against the base model.
+  const hash = typeof modelId === 'string' ? modelId.indexOf('#') : -1;
+  const baseModel = hash > 0 ? modelId!.slice(0, hash) : modelId;
+  const modelOptions = findKnownModel(def, baseModel, scope)?.reasoningOptions;
   if (Array.isArray(modelOptions)) {
     return modelOptions.some((option) => option.id === reasoningEffort);
   }

@@ -14,7 +14,6 @@ export const OPENCODE_PERMISSION_CAPABILITY = {
   helpArgs: ['run', '--help'],
   capabilityFlags: {
     [OPENCODE_SKIP_PERMISSIONS_FLAG]: 'skipPermissions',
-    [OPENCODE_AUTO_APPROVE_FLAG]: 'autoApprove',
   },
 } satisfies Pick<RuntimeAgentDef, 'helpArgs' | 'capabilityFlags'>;
 
@@ -35,11 +34,13 @@ export function openCodeIsV2(agentId: string): boolean {
  * `--auto`.
  */
 export function appendOpenCodePermissionBypass(args: string[], agentId: string): void {
-  const caps = agentCapabilities.get(agentId);
-  if (caps?.skipPermissions) {
-    args.push(OPENCODE_SKIP_PERMISSIONS_FLAG);
-  } else if (caps?.autoApprove || openCodeIsV2(agentId)) {
+  // v2 replaced the v1 flag with --auto; the detected major version decides.
+  if (openCodeIsV2(agentId)) {
     args.push(OPENCODE_AUTO_APPROVE_FLAG);
+    return;
+  }
+  if (agentCapabilities.get(agentId)?.skipPermissions) {
+    args.push(OPENCODE_SKIP_PERMISSIONS_FLAG);
   }
 }
 

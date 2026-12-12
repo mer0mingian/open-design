@@ -15,12 +15,13 @@ export function rememberAgentCliVersion(
   }
 }
 
+/** Major version from a CLI version string, or null when it is not semver. */
+export function majorFromVersionString(version: string | null | undefined): number | null {
+  const semver = String(version ?? '').match(/(\d+)\.\d+\.\d+/);
+  return semver ? Number(semver[1]) : null;
+}
+
 /** Major version of the detected CLI, or null when it was never probed. */
 export function getAgentCliMajorVersion(agentId: string): number | null {
-  const version = agentCliVersions.get(agentId);
-  if (!version) return null;
-  // Prefer a full semver token; a stray leading number must not decide it.
-  const semver = version.match(/(\d+)\.\d+\.\d+/);
-  const major = semver ? Number(semver[1]) : Number(version.match(/\d+/)?.[0]);
-  return Number.isFinite(major) ? major : null;
+  return majorFromVersionString(agentCliVersions.get(agentId));
 }
